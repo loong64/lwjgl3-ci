@@ -1,0 +1,277 @@
+diff --git a/lwjgl_linux_arm32.cross b/lwjgl_linux_arm32.cross
+new file mode 100644
+index 0000000..c9e39c2
+--- /dev/null
++++ b/lwjgl_linux_arm32.cross
+@@ -0,0 +1,12 @@
++[host_machine]
++system = 'linux'
++cpu_family = 'arm'
++cpu = 'armhf'
++endian = 'little'
++
++[binaries]
++c = '/usr/bin/arm-linux-gnueabihf-gcc-12'
++cpp = '/usr/bin/arm-linux-gnueabihf-g++-12'
++ar = '/usr/bin/arm-linux-gnueabihf-gcc-ar-12'
++strip = '/usr/bin/arm-linux-gnueabihf-strip'
++pkgconfig = '/usr/bin/pkg-config'
+\ No newline at end of file
+diff --git a/lwjgl_linux_arm64.cross b/lwjgl_linux_arm64.cross
+new file mode 100644
+index 0000000..0d34e5d
+--- /dev/null
++++ b/lwjgl_linux_arm64.cross
+@@ -0,0 +1,12 @@
++[host_machine]
++system = 'linux'
++cpu_family = 'aarch64'
++cpu = 'arm64'
++endian = 'little'
++
++[binaries]
++c = '/usr/bin/aarch64-linux-gnu-gcc-12'
++cpp = '/usr/bin/aarch64-linux-gnu-g++-12'
++ar = '/usr/bin/aarch64-linux-gnu-gcc-ar-12'
++strip = '/usr/bin/aarch64-linux-gnu-strip'
++pkgconfig = '/usr/bin/pkg-config'
+\ No newline at end of file
+diff --git a/lwjgl_linux_ppc64le.cross b/lwjgl_linux_ppc64le.cross
+new file mode 100644
+index 0000000..11d1ed6
+--- /dev/null
++++ b/lwjgl_linux_ppc64le.cross
+@@ -0,0 +1,12 @@
++[host_machine]
++system = 'linux'
++cpu_family = 'ppc64'
++cpu = 'ppc64'
++endian = 'little'
++
++[binaries]
++c = '/usr/bin/powerpc64le-linux-gnu-gcc-12'
++cpp = '/usr/bin/powerpc64le-linux-gnu-g++-12'
++ar = '/usr/bin/powerpc64le-linux-gnu-gcc-ar-12'
++strip = '/usr/bin/powerpc64le-linux-gnu-strip'
++pkgconfig = '/usr/bin/pkg-config'
+\ No newline at end of file
+diff --git a/lwjgl_linux_riscv64.cross b/lwjgl_linux_riscv64.cross
+new file mode 100644
+index 0000000..196fb43
+--- /dev/null
++++ b/lwjgl_linux_riscv64.cross
+@@ -0,0 +1,12 @@
++[host_machine]
++system = 'linux'
++cpu_family = 'riscv64'
++cpu = 'riscv64'
++endian = 'little'
++
++[binaries]
++c = '/usr/bin/riscv64-linux-gnu-gcc-14'
++cpp = '/usr/bin/riscv64-linux-gnu-g++-14'
++ar = '/usr/bin/riscv64-linux-gnu-gcc-ar-14'
++strip = '/usr/bin/riscv64-linux-gnu-strip'
++pkgconfig = '/usr/bin/pkg-config'
+\ No newline at end of file
+diff --git a/meson.build b/meson.build
+index fe26d30..05d5e30 100644
+--- a/meson.build
++++ b/meson.build
+@@ -309,7 +309,8 @@ elif zlib_option == 'external'
+   ft2_deps += [zlib_dep]
+ elif zlib_option == 'system'
+   zlib_dep = dependency('zlib',
+-    required: true)
++    required: true,
++    static: true)
+   assert(zlib_dep.found(), 'Could not find system zlib installation!')
+   ftoption_command += [
+     '--enable=FT_CONFIG_OPTION_USE_ZLIB',
+@@ -342,7 +343,8 @@ endif
+ # PNG support.
+ libpng_dep = dependency('libpng', 'PNG',
+   required: get_option('png'),
+-  fallback: 'libpng')
++  fallback: 'libpng',
++  static: true)
+ 
+ if libpng_dep.found()
+   ftoption_command += ['--enable=FT_CONFIG_OPTION_USE_PNG']
+@@ -354,10 +356,25 @@ harfbuzz_opt = get_option('harfbuzz')
+ harfbuzz_dep = disabler()
+ 
+ if harfbuzz_opt == 'enabled' or harfbuzz_opt == 'auto'
+-  harfbuzz_dep = dependency('harfbuzz',
+-    version: '>= 2.0.0',
+-    required: harfbuzz_opt == 'enabled',
+-    default_options: ['freetype=disabled'])
++  if meson.current_build_dir().contains('subprojects')
++    # LWJGL: Not used in this case, first freetype is built without harfbuzz
++    harfbuzz_dep = dependency('harfbuzz',
++      version: '>= 2.0.0',
++      required: harfbuzz_opt == 'enabled',
++      static: true,
++      default_options: ['freetype=disabled', 'tests=disabled', 'benchmark=disabled', 'docs=disabled'])
++  else
++    # LWJGL: This is a workaround to create an "internal" meson dependency, which is the only one
++    #        that supports as_link_whole. We need that to keep all HarfBuzz functions.
++    harfbuzz_options = ['default_library=static', 'freetype=enabled', 'tests=disabled', 'benchmark=disabled', 'docs=disabled']
++    if host_machine.system() == 'darwin'
++      harfbuzz_options += ['freetype2:libname=freetype-hb']
++    endif
++    harfbuzz_project = subproject('harfbuzz',
++        required: true,
++        default_options: harfbuzz_options)
++    harfbuzz_dep = harfbuzz_project.get_variable('libharfbuzz_dep').as_link_whole()
++  endif
+   if harfbuzz_dep.found()
+     harfbuzz_opt = 'YES'
+     ftoption_command += ['--enable=FT_CONFIG_OPTION_USE_HARFBUZZ']
+@@ -477,7 +494,7 @@ if use_unix_ftsystem_c
+ endif
+ 
+ 
+-ft2_lib = library('freetype',
++ft2_lib = library(get_option('libname'),
+   sources: ft2_sources + [ftmodule_h],
+   c_args: ft2_defines,
+   gnu_symbol_visibility: 'hidden',
+@@ -496,7 +513,7 @@ freetype_dep = declare_dependency(
+   link_with: ft2_lib,
+   version: ft2_pkgconfig_version)
+ 
+-meson.override_dependency('freetype2', freetype_dep)
++#meson.override_dependency('freetype2', freetype_dep)
+ 
+ 
+ # NOTE: Using both `install_dir` and `subdir` doesn't seem to work
+diff --git a/meson_options.txt b/meson_options.txt
+index 67d0fa3..93c03f4 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -11,6 +11,11 @@
+ # indicate that you have read the license and understand and accept it
+ # fully.
+ 
++# LWJGL: Allow renaming the library basename (for harfbuzz subproject: avoids multiple libfreetype.6.dylib link conflict)
++option('libname',
++  type: 'string',
++  value: 'freetype',
++  description: 'Basename of the FreeType library artifact')
+ 
+ option('brotli',
+   type: 'feature',
+diff --git a/src/autofit/ft-hb.c b/src/autofit/ft-hb.c
+index ed438da..6647406 100644
+--- a/src/autofit/ft-hb.c
++++ b/src/autofit/ft-hb.c
+@@ -15,6 +15,9 @@
+  *
+  */
+ 
++#if !defined(_GNU_SOURCE)
++  #define _GNU_SOURCE
++#endif
+ 
+ #if !defined( _WIN32 ) && !defined( _GNU_SOURCE )
+ #  define _GNU_SOURCE  1  /* for RTLD_DEFAULT */
+@@ -47,6 +50,9 @@
+ 
+ #  include <windows.h>
+ 
++// LWJGL HarfBuzz path override
++FT_EXPORT_DEF(LPCWSTR) _freetype_harfbuzz_library = NULL;
++
+ #else /* !_WIN32 */
+ 
+ #  include <dlfcn.h>
+@@ -62,6 +68,9 @@
+ #    endif
+ #  endif
+ 
++// LWJGL HarfBuzz path override
++FT_EXPORT_DEF(char const *) _freetype_harfbuzz_library = NULL;
++
+ #endif /* !_WIN32 */
+ 
+ 
+@@ -93,17 +102,35 @@
+ 
+ #ifdef _WIN32
+ 
+-    lib = LoadLibraryA( FT_LIBHARFBUZZ );
+-    if ( !lib )
+-      goto Fail;
++    if ( _freetype_harfbuzz_library )
++    {
++        lib = LoadLibraryW( _freetype_harfbuzz_library );
++        if ( !lib )
++        {
++            lib = LoadLibraryA( FT_LIBHARFBUZZ );
++            if ( !lib )
++              goto Fail;
++        }
++    }
+     version_atleast = DLSYM( lib, hb_version_atleast );
+ 
+ #else /* !_WIN32 */
+ 
++    if ( _freetype_harfbuzz_library )
++    {
++        lib = dlopen( _freetype_harfbuzz_library, RTLD_LAZY | RTLD_GLOBAL );
++        if ( lib ) {
++            version_atleast = DLSYM( lib, hb_version_atleast );
++        }
++    }
++
+ #  ifdef RTLD_DEFAULT
+ #    define FT_RTLD_FLAGS RTLD_LAZY | RTLD_GLOBAL
+-    lib             = RTLD_DEFAULT;
+-    version_atleast = DLSYM( lib, hb_version_atleast );
++    if ( !version_atleast )
++    {
++        lib             = RTLD_DEFAULT;
++        version_atleast = DLSYM( lib, hb_version_atleast );
++    }
+ #  else
+ #    define FT_RTLD_FLAGS RTLD_LAZY
+ #  endif
+diff --git a/src/autofit/ft-hb.h b/src/autofit/ft-hb.h
+index d2cc048..6d652e0 100644
+--- a/src/autofit/ft-hb.h
++++ b/src/autofit/ft-hb.h
+@@ -31,6 +31,14 @@ FT_BEGIN_HEADER
+ 
+ #  ifdef FT_CONFIG_OPTION_USE_HARFBUZZ_DYNAMIC
+ 
++// LWJGL HarfBuzz path override
++#    ifdef _WIN32
++#      include <windows.h>
++FT_EXPORT(LPCWSTR) _freetype_harfbuzz_library;
++#    else /* !_WIN32 */
++FT_EXPORT(char const *) _freetype_harfbuzz_library;
++#    endif /* !_WIN32 */
++
+ #    define HB_EXTERN( ret, name, args ) \
+               typedef ret (*ft_ ## name ## _func_t) args;
+ #    include "ft-hb-decls.h"
+diff --git a/subprojects/harfbuzz.wrap b/subprojects/harfbuzz.wrap
+index 3ef9700..1526080 100644
+--- a/subprojects/harfbuzz.wrap
++++ b/subprojects/harfbuzz.wrap
+@@ -1,10 +1,7 @@
+-[wrap-file]
+-directory = harfbuzz-13.0.1
+-source_url = https://github.com/harfbuzz/harfbuzz/releases/download/13.0.1/harfbuzz-13.0.1.tar.xz
+-source_filename = harfbuzz-13.0.1.tar.xz
+-source_hash = 3553d943401c34ab9b8c75f35cdb8452ca660233b0e9d4a22395ce5245484bd7
+-source_fallback_url = https://wrapdb.mesonbuild.com/v2/harfbuzz_13.0.1-1/get_source/harfbuzz-13.0.1.tar.xz
+-wrapdb_version = 13.0.1-1
++[wrap-git]
++directory=harfbuzz
++url=https://github.com/LWJGL-CI/harfbuzz.git
++revision=HEAD
+ 
+ [provide]
+ dependency_names = harfbuzz, harfbuzz-cairo, harfbuzz-gobject, harfbuzz-icu, harfbuzz-subset
