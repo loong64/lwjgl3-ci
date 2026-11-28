@@ -48,6 +48,12 @@ jobs:
         with:
           repository: LWJGL-CI/freetype
           fetch-depth: 3
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+      - name: Apply FreeType security fixes
+        run: |
+          git apply .ci/patches/freetype-CVE-2026-50811.patch .ci/patches/freetype-CVE-2026-95512.patch
       - uses: actions/cache@v6
         with:
           path: /var/cache/apt
@@ -132,6 +138,12 @@ jobs:
         with:
           repository: LWJGL-CI/freetype
           fetch-depth: 3
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+      - name: Apply FreeType security fixes
+        run: |
+          git apply .ci/patches/freetype-CVE-2026-50811.patch .ci/patches/freetype-CVE-2026-95512.patch
       - uses: actions/cache@v6
         with:
           path: /var/cache/apt
