@@ -43,17 +43,19 @@ jobs:
         run: |
           rm -f /etc/apt/apt.conf.d/docker-clean
           DEBIAN_FRONTEND=noninteractive apt-get -yq update
-          DEBIAN_FRONTEND=noninteractive apt-get -yq install --no-install-recommends ca-certificates git tar zstd
+          DEBIAN_FRONTEND=noninteractive apt-get -yq install --no-install-recommends ca-certificates curl git tar zstd
       - uses: actions/checkout@v7
         with:
           repository: LWJGL-CI/freetype
           fetch-depth: 3
-      - uses: actions/checkout@v7
-        with:
-          path: .ci
-      - name: Apply FreeType security fixes
+      - name: Apply security fixes
         run: |
-          git apply .ci/patches/freetype-CVE-2026-50811.patch .ci/patches/freetype-CVE-2026-95512.patch
+          curl --fail --show-error --silent --location \
+            "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/patches/freetype-CVE-2026-50811.patch" \
+            | git apply -
+          curl --fail --show-error --silent --location \
+            "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/patches/freetype-CVE-2026-95512.patch" \
+            | git apply -
       - uses: actions/cache@v6
         with:
           path: /var/cache/apt
@@ -133,17 +135,19 @@ jobs:
         run: |
           rm -f /etc/apt/apt.conf.d/docker-clean
           DEBIAN_FRONTEND=noninteractive apt-get -yq update
-          DEBIAN_FRONTEND=noninteractive apt-get -yq install --no-install-recommends ca-certificates git tar zstd
+          DEBIAN_FRONTEND=noninteractive apt-get -yq install --no-install-recommends ca-certificates curl git tar zstd
       - uses: actions/checkout@v7
         with:
           repository: LWJGL-CI/freetype
           fetch-depth: 3
-      - uses: actions/checkout@v7
-        with:
-          path: .ci
-      - name: Apply FreeType security fixes
+      - name: Apply security fixes
         run: |
-          git apply .ci/patches/freetype-CVE-2026-50811.patch .ci/patches/freetype-CVE-2026-95512.patch
+          curl --fail --show-error --silent --location \
+            "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/patches/freetype-CVE-2026-50811.patch" \
+            | git apply -
+          curl --fail --show-error --silent --location \
+            "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/patches/freetype-CVE-2026-95512.patch" \
+            | git apply -
       - uses: actions/cache@v6
         with:
           path: /var/cache/apt
